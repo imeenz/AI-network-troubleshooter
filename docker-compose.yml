@@ -1,0 +1,36 @@
+services:
+
+  postgres:
+    image: postgres:16
+    container_name: network-troubleshooter-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: network_troubleshooter
+      POSTGRES_USER: troubleshooter
+      POSTGRES_PASSWORD: troubleshooter_dev
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: network-troubleshooter-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: network_troubleshooter
+      DB_POSTGRESDB_USER: troubleshooter
+      DB_POSTGRESDB_PASSWORD: troubleshooter_dev
+    depends_on:
+      - postgres
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+volumes:
+  postgres_data:
+  n8n_data:
