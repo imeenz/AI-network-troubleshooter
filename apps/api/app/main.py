@@ -2,12 +2,14 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from app.db.session import AsyncSessionLocal
+from app.routes.diagnostics import router as diagnostics_router
 
 app = FastAPI(
     title="AI Network Troubleshooter",
     description="AI-powered network investigation and remediation platform",
     version="0.1.0",
 )
+app.include_router(diagnostics_router)
 
 
 @app.get("/health")
