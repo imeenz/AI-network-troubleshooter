@@ -13,22 +13,16 @@ class RCAEngine:
     ) -> None:
         self.evidence_mapper = evidence_mapper or EvidenceMapper()
 
-    def score_hypothesis(
-        self,
-        hypothesis: Hypothesis,
-    ) -> float:
+    def score_hypothesis(self, hypothesis: Hypothesis) -> float:
         supporting = len(hypothesis.supporting_evidence)
         contradicting = len(hypothesis.contradicting_evidence)
-
         total = supporting + contradicting
 
         if total == 0:
             hypothesis.confidence = 0.0
             return 0.0
 
-        score = supporting / total
-        hypothesis.confidence = round(score, 2)
-
+        hypothesis.confidence = round(supporting / total, 2)
         return hypothesis.confidence
 
     def analyze(
@@ -39,8 +33,10 @@ class RCAEngine:
         if not hypotheses:
             return RootCauseAnalysis()
 
+        # Remap evidence only when a separate evidence list is provided.
+        # Otherwise, preserve evidence already attached to each hypothesis.
         if evidence is not None:
-            hypotheses = self.evidence_mapper.map_evidence(
+            self.evidence_mapper.map_evidence(
                 hypotheses=hypotheses,
                 evidence=evidence,
             )
@@ -59,29 +55,42 @@ class RCAEngine:
         )
 
         best = ranked[0]
+        has_evidence = bool(
+            best.supporting_evidence or best.contradicting_evidence
+        )
 
-        if best.confidence >= 0.75:
+        if not has_evidence:
+            root_cause = None
+            confidence = 0.0
             explanation = (
-                f"High-confidence root cause: {best.description}"
+                "The available diagnostics do not provide enough "
+                "relevant evidence to evaluate the proposed root causes."
             )
-        elif best.confidence >= 0.5:
+        elif best.supporting_evidence and best.confidence >= 0.75:
+            root_cause = best.name
+            confidence = best.confidence
             explanation = (
-                f"Probable root cause, but additional evidence "
-                f"may be required: {best.description}"
+                f"Evidence supports the probable root cause: "
+                f"{best.description}"
+            )
+        elif best.supporting_evidence:
+            root_cause = best.name
+            confidence = best.confidence
+            explanation = (
+                f"Possible root cause: {best.description} "
+                "Additional diagnostics are needed to increase confidence."
             )
         else:
+            root_cause = None
+            confidence = 0.0
             explanation = (
-                "The available evidence is insufficient to "
-                "identify a reliable root cause."
+                "The available evidence does not support a reliable "
+                "root-cause determination."
             )
 
         return RootCauseAnalysis(
             hypotheses=ranked,
-            root_cause=(
-                best.name
-                if best.confidence >= 0.5
-                else None
-            ),
-            confidence=best.confidence,
+            root_cause=root_cause,
+            confidence=confidence,
             explanation=explanation,
         )

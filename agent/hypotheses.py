@@ -6,7 +6,6 @@ class HypothesisGenerator:
 
     def generate(self, incident: str) -> list[Hypothesis]:
         text = incident.lower()
-
         hypotheses: list[Hypothesis] = []
 
         if any(
@@ -18,21 +17,29 @@ class HypothesisGenerator:
                     Hypothesis(
                         name="Interface failure",
                         description=(
-                            "The network interface may be down or "
-                            "incorrectly configured."
+                            "The network interface may be down "
+                            "or incorrectly configured."
                         ),
                     ),
                     Hypothesis(
                         name="Gateway failure",
                         description=(
-                            "The configured default gateway may be "
-                            "unreachable."
+                            "The configured default gateway "
+                            "may be unreachable."
+                        ),
+                    ),
+                    Hypothesis(
+                        name="Upstream connectivity failure",
+                        description=(
+                            "Connectivity beyond the local gateway "
+                            "may be unavailable."
                         ),
                     ),
                     Hypothesis(
                         name="DNS failure",
                         description=(
-                            "DNS resolution may be unavailable."
+                            "DNS resolution may be unavailable "
+                            "or incorrectly configured."
                         ),
                     ),
                     Hypothesis(
@@ -53,8 +60,8 @@ class HypothesisGenerator:
                 Hypothesis(
                     name="DNS failure",
                     description=(
-                        "DNS resolution may be unavailable or "
-                        "incorrectly configured."
+                        "DNS resolution may be unavailable "
+                        "or incorrectly configured."
                     ),
                 )
             )

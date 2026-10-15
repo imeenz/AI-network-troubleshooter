@@ -16,10 +16,7 @@ class EvidenceMapper:
             hypothesis.contradicting_evidence.clear()
 
             for result in evidence:
-                self._evaluate(
-                    hypothesis=hypothesis,
-                    result=result,
-                )
+                self._evaluate(hypothesis, result, evidence)
 
         return hypotheses
 
@@ -27,116 +24,128 @@ class EvidenceMapper:
         self,
         hypothesis: Hypothesis,
         result: dict[str, Any],
+        all_evidence: list[dict[str, Any]],
     ) -> None:
+        name = hypothesis.name.lower()
         tool = result.get("tool")
         success = result.get("success")
-        name = hypothesis.name.lower()
 
-        if "gateway" in name:
-            self._evaluate_gateway(hypothesis, result, tool, success)
+        if "upstream connectivity" in name:
+            self._evaluate_upstream(hypothesis, result, all_evidence)
+
+        elif "gateway" in name:
+            self._evaluate_gateway(hypothesis, result)
 
         elif "dns" in name:
-            self._evaluate_dns(hypothesis, result, tool, success)
+            self._evaluate_dns(hypothesis, result)
 
         elif "interface" in name:
-            self._evaluate_interface(hypothesis, result, tool, success)
+            self._evaluate_interface(hypothesis, result)
 
-        elif "route" in name:
-            self._evaluate_routes(hypothesis, result, tool, success)
+        elif "routing" in name or "route" in name:
+            self._evaluate_routes(hypothesis, result)
 
         elif "service" in name or "port" in name:
-            self._evaluate_service(hypothesis, result, tool, success)
+            if tool == "port_check":
+                if success is False:
+                    hypothesis.supporting_evidence.append(result)
+                elif success is True:
+                    hypothesis.contradicting_evidence.append(result)
 
     def _evaluate_gateway(
         self,
         hypothesis: Hypothesis,
         result: dict[str, Any],
-        tool: str | None,
-        success: bool | None,
     ) -> None:
-        if tool != "ping":
+        if result.get("tool") != "ping":
             return
 
         target = result.get("target")
 
-        if success is False and self._looks_like_gateway(target):
-            hypothesis.supporting_evidence.append(result)
+        if not self._looks_like_gateway(target):
+            return
 
-        elif success is True and self._looks_like_gateway(target):
+        if result.get("success") is False:
+            hypothesis.supporting_evidence.append(result)
+        elif result.get("success") is True:
+            hypothesis.contradicting_evidence.append(result)
+
+    def _evaluate_upstream(
+        self,
+        hypothesis: Hypothesis,
+        result: dict[str, Any],
+        all_evidence: list[dict[str, Any]],
+    ) -> None:
+        if result.get("tool") != "ping":
+            return
+
+        target = result.get("target")
+
+        if not self._is_external_ip(target):
+            return
+
+        gateway_tested = any(
+            item.get("tool") == "ping"
+            and self._looks_like_gateway(item.get("target"))
+            and item.get("success") is True
+            for item in all_evidence
+        )
+
+        if not gateway_tested:
+            return
+
+        if result.get("success") is False:
+            hypothesis.supporting_evidence.append(result)
+        elif result.get("success") is True:
             hypothesis.contradicting_evidence.append(result)
 
     def _evaluate_dns(
         self,
         hypothesis: Hypothesis,
         result: dict[str, Any],
-        tool: str | None,
-        success: bool | None,
     ) -> None:
-        if tool != "dns_lookup":
+        if result.get("tool") != "dns_lookup":
             return
 
-        if success is False:
+        if result.get("success") is False:
             hypothesis.supporting_evidence.append(result)
-
-        elif success is True:
+        elif result.get("success") is True:
             hypothesis.contradicting_evidence.append(result)
 
     def _evaluate_interface(
         self,
         hypothesis: Hypothesis,
         result: dict[str, Any],
-        tool: str | None,
-        success: bool | None,
     ) -> None:
-        if tool != "interfaces":
+        if result.get("tool") != "interfaces":
             return
 
-        if success is False:
+        if result.get("success") is False:
             hypothesis.supporting_evidence.append(result)
-
-        elif success is True and self._interface_is_up(result):
+        elif (
+            result.get("success") is True
+            and self._interface_is_up(result)
+        ):
             hypothesis.contradicting_evidence.append(result)
 
     def _evaluate_routes(
         self,
         hypothesis: Hypothesis,
         result: dict[str, Any],
-        tool: str | None,
-        success: bool | None,
     ) -> None:
-        if tool != "routes":
+        if result.get("tool") != "routes":
             return
 
-        if success is False:
+        if result.get("success") is False:
             hypothesis.supporting_evidence.append(result)
-
-        elif success is True and self._has_default_route(result):
-            hypothesis.contradicting_evidence.append(result)
-
-    def _evaluate_service(
-        self,
-        hypothesis: Hypothesis,
-        result: dict[str, Any],
-        tool: str | None,
-        success: bool | None,
-    ) -> None:
-        if tool != "port_check":
-            return
-
-        if success is False:
-            hypothesis.supporting_evidence.append(result)
-
-        elif success is True:
+        elif (
+            result.get("success") is True
+            and self._has_default_route(result)
+        ):
             hypothesis.contradicting_evidence.append(result)
 
     @staticmethod
     def _looks_like_gateway(target: Any) -> bool:
-        """
-        Determine whether a ping target is likely to be a local gateway.
-
-        The current diagnostic results do not explicitly label gateway
-        targets, so local/private IPv4 addresses are treated as candidates.
-        """
         if not isinstance(target, str):
             return False
 
@@ -166,47 +175,41 @@ class EvidenceMapper:
         )
 
     @staticmethod
-    def _interface_is_up(result: dict[str, Any]) -> bool:
-        data = result.get("data", {})
-
-        if not isinstance(data, dict):
+    def _is_external_ip(target: Any) -> bool:
+        if not isinstance(target, str):
             return False
 
-        interfaces = data.get("interfaces")
+        try:
+            import ipaddress
+
+            address = ipaddress.ip_address(target)
+            return address.is_global
+        except ValueError:
+            return False
+
+    @staticmethod
+    def _interface_is_up(result: dict[str, Any]) -> bool:
+        data = result.get("data", {})
+        interfaces = data.get("interfaces", [])
 
         if not isinstance(interfaces, list):
             return False
 
-        for interface in interfaces:
-            if not isinstance(interface, dict):
-                continue
-
-            state = str(interface.get("operstate", "")).upper()
-
-            if state == "UP":
-                return True
-
-        return False
+        return any(
+            isinstance(interface, dict)
+            and str(interface.get("operstate", "")).upper() == "UP"
+            for interface in interfaces
+        )
 
     @staticmethod
     def _has_default_route(result: dict[str, Any]) -> bool:
         data = result.get("data", {})
-
-        if not isinstance(data, dict):
-            return False
-
-        routes = data.get("routes")
+        routes = data.get("routes", [])
 
         if not isinstance(routes, list):
             return False
 
-        for route in routes:
-            if not isinstance(route, dict):
-                continue
-
-            destination = route.get("dst")
-
-            if destination == "default":
-                return True
-
-
+        return any(
+            isinstance(route, dict) and route.get("dst") == "default"
+            for route in routes
+        )
