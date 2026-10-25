@@ -99,3 +99,28 @@ def test_analyze_maps_and_scores_evidence():
 
     assert result.root_cause == "Gateway failure"
     assert result.confidence == 1.0
+
+def test_evidence_backed_hypothesis_ranks_ahead_of_no_evidence():
+    unsupported = Hypothesis(
+        name="DNS failure",
+        description="DNS resolution may be unavailable.",
+    )
+
+    contradicted = Hypothesis(
+        name="Gateway failure",
+        description="The gateway may be unreachable.",
+        contradicting_evidence=[
+            {
+                "tool": "ping",
+                "success": True,
+                "target": "192.168.13.2",
+            }
+        ],
+    )
+
+    result = RCAEngine().analyze([unsupported, contradicted])
+
+    assert result.hypotheses[0].name == "Gateway failure"
+    assert len(result.hypotheses[0].contradicting_evidence) == 1
+    assert result.root_cause is None
+    assert result.confidence == 0.0

@@ -1,3 +1,4 @@
+
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -27,15 +28,19 @@ async def execute_diagnostic(
             tool_name,
             **arguments,
         )
-
     except ValueError as error:
         raise HTTPException(
             status_code=404,
             detail=str(error),
         ) from error
-
     except TypeError as error:
         raise HTTPException(
             status_code=400,
             detail=f"Invalid tool arguments: {error}",
         ) from error
+    except Exception:
+        # Avoid leaking internal exception details to API clients.
+        raise HTTPException(
+            status_code=502,
+            detail="Diagnostic tool execution failed.",
+        ) from None

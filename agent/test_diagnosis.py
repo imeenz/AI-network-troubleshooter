@@ -74,3 +74,58 @@ def test_diagnosis_builder_low_confidence():
     assert report.root_cause is None
     assert report.confidence == 0.3
     assert len(report.uncertainty) == 1
+
+
+def test_diagnosis_report_preserves_evidence_from_all_hypotheses():
+    hypotheses = [
+        Hypothesis(
+            name="Interface failure",
+            description="The interface may be down.",
+            contradicting_evidence=[
+                {"tool": "interfaces", "success": True}
+            ],
+        ),
+        Hypothesis(
+            name="Gateway failure",
+            description="The gateway may be unreachable.",
+            contradicting_evidence=[
+                {
+                    "tool": "ping",
+                    "success": True,
+                    "target": "192.168.13.2",
+                }
+            ],
+        ),
+        Hypothesis(
+            name="Upstream connectivity failure",
+            description="External connectivity may be unavailable.",
+            contradicting_evidence=[
+                {
+                    "tool": "ping",
+                    "success": True,
+                    "target": "8.8.8.8",
+                }
+            ],
+        ),
+    ]
+
+    analysis = RootCauseAnalysis(
+        hypotheses=hypotheses,
+        root_cause=None,
+        confidence=0.0,
+        explanation="The evidence does not establish a root cause.",
+    )
+
+    report = DiagnosisBuilder().build(analysis)
+
+    assert report.root_cause is None
+    assert report.confidence == 0.0
+    assert len(report.contradicting_evidence) == 3
+    assert {
+        item["hypothesis"] for item in report.contradicting_evidence
+    } == {
+        "Interface failure",
+        "Gateway failure",
+        "Upstream connectivity failure",
+    }
+    assert report.recommendations == []

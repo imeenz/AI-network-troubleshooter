@@ -1,10 +1,12 @@
+
+import ipaddress
 from typing import Any
 
 from agent.rca import Hypothesis
 
 
 class EvidenceMapper:
-    """Maps diagnostic evidence to root-cause hypotheses."""
+    """Map diagnostic results to evidence for root-cause hypotheses."""
 
     def map_evidence(
         self,
@@ -28,41 +30,34 @@ class EvidenceMapper:
     ) -> None:
         name = hypothesis.name.lower()
         tool = result.get("tool")
-        success = result.get("success")
 
         if "upstream connectivity" in name:
             self._evaluate_upstream(hypothesis, result, all_evidence)
-
         elif "gateway" in name:
-            self._evaluate_gateway(hypothesis, result)
-
+            self._evaluate_gateway(hypothesis, result, all_evidence)
         elif "dns" in name:
             self._evaluate_dns(hypothesis, result)
-
         elif "interface" in name:
             self._evaluate_interface(hypothesis, result)
-
         elif "routing" in name or "route" in name:
             self._evaluate_routes(hypothesis, result)
-
         elif "service" in name or "port" in name:
             if tool == "port_check":
-                if success is False:
+                if result.get("success") is False:
                     hypothesis.supporting_evidence.append(result)
-                elif success is True:
+                elif result.get("success") is True:
                     hypothesis.contradicting_evidence.append(result)
 
     def _evaluate_gateway(
         self,
         hypothesis: Hypothesis,
         result: dict[str, Any],
+        all_evidence: list[dict[str, Any]],
     ) -> None:
         if result.get("tool") != "ping":
             return
 
-        target = result.get("target")
-
-        if not self._looks_like_gateway(target):
+        if not self._is_gateway_target(result.get("target"), all_evidence):
             return
 
         if result.get("success") is False:
@@ -79,25 +74,70 @@ class EvidenceMapper:
         if result.get("tool") != "ping":
             return
 
-        target = result.get("target")
-
-        if not self._is_external_ip(target):
+        if not self._is_external_ip(result.get("target")):
             return
 
-        gateway_tested = any(
+        gateway_reachable = any(
             item.get("tool") == "ping"
-            and self._looks_like_gateway(item.get("target"))
+            and self._is_gateway_target(item.get("target"), all_evidence)
             and item.get("success") is True
             for item in all_evidence
         )
 
-        if not gateway_tested:
+        if not gateway_reachable:
             return
 
         if result.get("success") is False:
             hypothesis.supporting_evidence.append(result)
         elif result.get("success") is True:
             hypothesis.contradicting_evidence.append(result)
+
+    @staticmethod
+    def _is_gateway_target(
+        target: Any,
+        evidence: list[dict[str, Any]],
+    ) -> bool:
+        if not isinstance(target, str):
+            return False
+
+        gateways: set[str] = set()
+
+        for result in evidence:
+            if result.get("tool") != "routes":
+                continue
+
+            data = result.get("data", {})
+            if not isinstance(data, dict):
+                continue
+
+            routes = data.get("routes", [])
+            if not isinstance(routes, list):
+                continue
+
+            for route in routes:
+                if (
+                    isinstance(route, dict)
+                    and route.get("dst") == "default"
+                    and isinstance(route.get("gateway"), str)
+                ):
+                    gateways.add(route["gateway"])
+
+        if gateways:
+            return target in gateways
+
+        return EvidenceMapper._looks_like_private_ipv4(target)
+
+    @staticmethod
+    def _looks_like_private_ipv4(target: str) -> bool:
+        try:
+            address = ipaddress.ip_address(target)
+        except ValueError:
+            return False
+
+        return (
+            isinstance(address, ipaddress.IPv4Address)
+            and address.is_private
+        )
 
     def _evaluate_dns(
         self,
@@ -122,11 +162,75 @@ class EvidenceMapper:
 
         if result.get("success") is False:
             hypothesis.supporting_evidence.append(result)
-        elif (
-            result.get("success") is True
-            and self._interface_is_up(result)
-        ):
+            return
+
+        if result.get("success") is not True:
+            return
+
+        data = result.get("data", {})
+        if not isinstance(data, dict):
+            return
+
+        interfaces = data.get("interfaces", [])
+        if not isinstance(interfaces, list) or not interfaces:
+            return
+
+        # The interface tool may normalize Linux "operstate" to "state".
+        # A working, addressed non-loopback interface contradicts a
+        # general interface-failure hypothesis.
+        usable_interface_found = False
+
+        for interface in interfaces:
+            if not isinstance(interface, dict):
+                continue
+
+            name = str(interface.get("name", "")).lower()
+            if name == "lo" or name.startswith("lo:"):
+                continue
+
+            state = str(
+                interface.get("state", interface.get("operstate", ""))
+            ).upper()
+
+            addresses = interface.get("addresses", [])
+            has_address = self._has_non_loopback_address(addresses)
+
+            if state == "UP" and has_address:
+                usable_interface_found = True
+                break
+
+        if usable_interface_found:
             hypothesis.contradicting_evidence.append(result)
+        # Missing, incomplete, or inconclusive interface data is not
+        # evidence that the interface is broken.
+
+    @staticmethod
+    def _has_non_loopback_address(addresses: Any) -> bool:
+        if not isinstance(addresses, list):
+            return False
+
+        for item in addresses:
+            if isinstance(item, str):
+                address_text = item
+            elif isinstance(item, dict):
+                address_text = str(
+                    item.get("address", item.get("local", ""))
+                )
+            else:
+                continue
+
+            try:
+                address = ipaddress.ip_interface(address_text).ip
+            except ValueError:
+                try:
+                    address = ipaddress.ip_address(address_text)
+                except ValueError:
+                    continue
+
+            if not address.is_loopback and not address.is_unspecified:
+                return True
+
+        return False
 
     def _evaluate_routes(
         self,
@@ -138,41 +242,15 @@ class EvidenceMapper:
 
         if result.get("success") is False:
             hypothesis.supporting_evidence.append(result)
-        elif (
-            result.get("success") is True
-            and self._has_default_route(result)
-        ):
+            return
+
+        if result.get("success") is not True:
+            return
+
+        if self._has_default_route(result):
             hypothesis.contradicting_evidence.append(result)
-
-    @staticmethod
-    def _looks_like_gateway(target: Any) -> bool:
-        if not isinstance(target, str):
-            return False
-
-        parts = target.split(".")
-
-        if len(parts) != 4:
-            return False
-
-        try:
-            octets = [int(part) for part in parts]
-        except ValueError:
-            return False
-
-        if not all(0 <= value <= 255 for value in octets):
-            return False
-
-        return (
-            octets[0] == 10
-            or (
-                octets[0] == 172
-                and 16 <= octets[1] <= 31
-            )
-            or (
-                octets[0] == 192
-                and octets[1] == 168
-            )
-        )
+        else:
+            hypothesis.supporting_evidence.append(result)
 
     @staticmethod
     def _is_external_ip(target: Any) -> bool:
@@ -180,32 +258,17 @@ class EvidenceMapper:
             return False
 
         try:
-            import ipaddress
-
-            address = ipaddress.ip_address(target)
-            return address.is_global
+            return ipaddress.ip_address(target).is_global
         except ValueError:
             return False
 
     @staticmethod
-    def _interface_is_up(result: dict[str, Any]) -> bool:
-        data = result.get("data", {})
-        interfaces = data.get("interfaces", [])
-
-        if not isinstance(interfaces, list):
-            return False
-
-        return any(
-            isinstance(interface, dict)
-            and str(interface.get("operstate", "")).upper() == "UP"
-            for interface in interfaces
-        )
-
-    @staticmethod
     def _has_default_route(result: dict[str, Any]) -> bool:
         data = result.get("data", {})
-        routes = data.get("routes", [])
+        if not isinstance(data, dict):
+            return False
 
+        routes = data.get("routes", [])
         if not isinstance(routes, list):
             return False
 
@@ -213,3 +276,4 @@ class EvidenceMapper:
             isinstance(route, dict) and route.get("dst") == "default"
             for route in routes
         )
+

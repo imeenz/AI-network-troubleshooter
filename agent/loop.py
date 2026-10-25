@@ -140,4 +140,17 @@ class AgentLoop:
             ],
         }
 
+        # Preserve recommendations from both RCA and the LLM.
+        recommendations = (
+            (report.recommendations or [])
+            + (state.recommendations or [])
+        )
+        report.recommendations = list(
+            dict.fromkeys(
+                item.strip()
+                for item in recommendations
+                if isinstance(item, str) and item.strip()
+            )
+        )
+
         state.diagnosis_report = report.to_dict()

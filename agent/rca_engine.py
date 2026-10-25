@@ -44,9 +44,15 @@ class RCAEngine:
         for hypothesis in hypotheses:
             self.score_hypothesis(hypothesis)
 
+        # Prefer hypotheses with actual evidence over hypotheses with none.
+        # Among evidence-backed hypotheses, retain the existing scoring logic.
         ranked = sorted(
             hypotheses,
             key=lambda item: (
+                bool(
+                    item.supporting_evidence
+                    or item.contradicting_evidence
+                ),
                 item.confidence,
                 len(item.supporting_evidence),
                 -len(item.contradicting_evidence),

@@ -4,6 +4,7 @@ from sqlalchemy import text
 from app.db.session import AsyncSessionLocal
 from app.routes.diagnostics import router as diagnostics_router
 from app.routes.investigations import router as investigations_router
+from app.routes.remediation import router as remediation_router
 
 
 app = FastAPI(
@@ -14,6 +15,7 @@ app = FastAPI(
 
 app.include_router(diagnostics_router)
 app.include_router(investigations_router)
+app.include_router(remediation_router)
 
 
 @app.get("/health")
