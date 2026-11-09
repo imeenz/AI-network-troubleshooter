@@ -37,3 +37,29 @@ def test_unknown_incident_has_fallback_hypothesis():
 
     assert len(hypotheses) == 1
     assert hypotheses[0].name == "Unknown network failure"
+
+
+def test_gateway_incident_generates_gateway_hypothesis():
+    generator = HypothesisGenerator()
+
+    hypotheses = generator.generate(
+        "The default gateway is unreachable."
+    )
+
+    names = {hypothesis.name for hypothesis in hypotheses}
+
+    assert "Gateway failure" in names
+    assert "Unknown network failure" not in names
+
+
+def test_missing_default_route_generates_routing_hypothesis():
+    generator = HypothesisGenerator()
+
+    hypotheses = generator.generate(
+        "The routing configuration has no default route."
+    )
+
+    names = {hypothesis.name for hypothesis in hypotheses}
+
+    assert "Routing failure" in names
+    assert "Unknown network failure" not in names

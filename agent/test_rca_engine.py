@@ -81,9 +81,27 @@ def test_analyze_maps_and_scores_evidence():
 
     evidence = [
         {
+            "tool": "routes",
+            "success": True,
+            "data": {
+                "routes": [
+                    {
+                        "dst": "default",
+                        "gateway": "192.168.13.2",
+                        "dev": "eth0",
+                    }
+                ]
+            },
+        },
+        {
             "tool": "ping",
             "success": False,
             "target": "192.168.13.2",
+            "data": {
+                "packets_sent": 4,
+                "packets_received": 0,
+                "packet_loss": 100.0,
+            },
         },
         {
             "tool": "dns_lookup",
@@ -124,3 +142,29 @@ def test_evidence_backed_hypothesis_ranks_ahead_of_no_evidence():
     assert len(result.hypotheses[0].contradicting_evidence) == 1
     assert result.root_cause is None
     assert result.confidence == 0.0
+
+
+def test_low_confidence_evidence_does_not_confirm_root_cause():
+    scenarios = [
+        (1, 1, 0.50),
+        (2, 1, 0.67),
+    ]
+
+    for supporting_count, contradicting_count, expected in scenarios:
+        hypothesis = Hypothesis(
+            name="Gateway failure",
+            description="The configured gateway may be unreachable.",
+            supporting_evidence=[
+                {"tool": "ping", "success": False}
+                for _ in range(supporting_count)
+            ],
+            contradicting_evidence=[
+                {"tool": "ping", "success": True}
+                for _ in range(contradicting_count)
+            ],
+        )
+
+        result = RCAEngine().analyze([hypothesis])
+
+        assert result.confidence == expected
+        assert result.root_cause is None

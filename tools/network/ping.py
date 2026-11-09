@@ -1,3 +1,4 @@
+
 import asyncio
 import re
 import time
@@ -41,7 +42,6 @@ class PingTool(DiagnosticTool):
         count: int = 4,
         timeout: int = 5,
     ) -> dict[str, Any]:
-
         start_time = time.perf_counter()
 
         if not target or len(target) > 253:
@@ -103,17 +103,8 @@ class PingTool(DiagnosticTool):
             time.perf_counter() - start_time
         ) * 1000
 
-        if process.returncode != 0:
-            return self.failure_result(
-                target=target,
-                error=error_output.strip() or "Host unreachable.",
-                data={
-                    "raw_output": output,
-                },
-                evidence=output.strip() or None,
-                duration_ms=round(duration_ms, 2),
-            )
-
+        # Parse statistics before checking the process return code.
+        # Failed ping commands can still contain valuable packet data.
         packet_match = re.search(
             r"(\d+) packets transmitted, (\d+) received",
             output,
@@ -129,8 +120,18 @@ class PingTool(DiagnosticTool):
         }
 
         if packet_match:
-            data["packets_sent"] = int(packet_match.group(1))
-            data["packets_received"] = int(packet_match.group(2))
+            packets_sent = int(packet_match.group(1))
+            packets_received = int(packet_match.group(2))
+
+            data["packets_sent"] = packets_sent
+            data["packets_received"] = packets_received
+
+            if packets_sent > 0:
+                data["packet_loss"] = round(
+                    (packets_sent - packets_received)
+                    / packets_sent * 100,
+                    2,
+                )
 
         if latency_match:
             data["latency"] = {
@@ -139,6 +140,15 @@ class PingTool(DiagnosticTool):
                 "max_ms": float(latency_match.group(3)),
                 "mdev_ms": float(latency_match.group(4)),
             }
+
+        if process.returncode != 0:
+            return self.failure_result(
+                target=target,
+                error=error_output.strip() or "Host unreachable.",
+                data=data,
+                evidence=output.strip() or error_output.strip() or None,
+                duration_ms=round(duration_ms, 2),
+            )
 
         return self.success_result(
             target=target,

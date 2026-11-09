@@ -10,7 +10,18 @@ class HypothesisGenerator:
 
         if any(
             word in text
-            for word in ["internet", "connection", "offline", "network"]
+            for word in [
+                "internet",
+                "connection",
+                "offline",
+                "network",
+                "gateway",
+                "default route",
+                "routing",
+                "route",
+                "interface",
+                "adapter",
+            ]
         ):
             hypotheses.extend(
                 [

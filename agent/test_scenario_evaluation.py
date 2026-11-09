@@ -171,6 +171,11 @@ def test_unreachable_default_gateway_identifies_gateway_failure():
             "tool": "ping",
             "success": False,
             "target": "192.168.13.2",
+            "data": {
+                "packets_sent": 4,
+                "packets_received": 0,
+                "packet_loss": 100.0,
+            },
             "error": "Destination Host Unreachable",
         },
     ]
@@ -227,6 +232,11 @@ def test_reachable_gateway_but_failed_external_ip_identifies_upstream_failure():
             "tool": "ping",
             "success": False,
             "target": "8.8.8.8",
+            "data": {
+                "packets_sent": 4,
+                "packets_received": 0,
+                "packet_loss": 100.0,
+            },
             "error": "Destination Host Unreachable",
         },
     ]

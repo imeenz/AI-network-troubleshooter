@@ -80,12 +80,13 @@ class RCAEngine:
                 f"{best.description}"
             )
         elif best.supporting_evidence:
-            root_cause = best.name
+            root_cause = None
             confidence = best.confidence
             explanation = (
-                f"Possible root cause: {best.description} "
-                "Additional diagnostics are needed to increase confidence."
-            )
+                f"Evidence suggests a possible cause: {best.description} "
+                "but confidence is below the 0.75 confirmation threshold."
+         )
+
         else:
             root_cause = None
             confidence = 0.0

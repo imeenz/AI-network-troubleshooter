@@ -1,4 +1,3 @@
-
 import ipaddress
 from typing import Any
 
@@ -38,7 +37,7 @@ class EvidenceMapper:
         elif "dns" in name:
             self._evaluate_dns(hypothesis, result)
         elif "interface" in name:
-            self._evaluate_interface(hypothesis, result)
+            self._evaluate_interface(hypothesis, result, all_evidence)
         elif "routing" in name or "route" in name:
             self._evaluate_routes(hypothesis, result)
         elif "service" in name or "port" in name:
@@ -47,6 +46,31 @@ class EvidenceMapper:
                     hypothesis.supporting_evidence.append(result)
                 elif result.get("success") is True:
                     hypothesis.contradicting_evidence.append(result)
+
+    @staticmethod
+    def _has_repeated_total_packet_loss(
+        result: dict[str, Any],
+    ) -> bool:
+        data = result.get("data", {})
+
+        if not isinstance(data, dict):
+            return False
+
+        sent = data.get("packets_sent")
+        received = data.get("packets_received")
+
+        if (
+            isinstance(sent, bool)
+            or isinstance(received, bool)
+            or not isinstance(sent, int)
+            or not isinstance(received, int)
+        ):
+            return False
+
+        if sent < 3 or received < 0 or received > sent:
+            return False
+
+        return received == 0
 
     def _evaluate_gateway(
         self,
@@ -61,7 +85,8 @@ class EvidenceMapper:
             return
 
         if result.get("success") is False:
-            hypothesis.supporting_evidence.append(result)
+            if self._has_repeated_total_packet_loss(result):
+                hypothesis.supporting_evidence.append(result)
         elif result.get("success") is True:
             hypothesis.contradicting_evidence.append(result)
 
@@ -88,7 +113,8 @@ class EvidenceMapper:
             return
 
         if result.get("success") is False:
-            hypothesis.supporting_evidence.append(result)
+            if self._has_repeated_total_packet_loss(result):
+                hypothesis.supporting_evidence.append(result)
         elif result.get("success") is True:
             hypothesis.contradicting_evidence.append(result)
 
@@ -122,22 +148,7 @@ class EvidenceMapper:
                 ):
                     gateways.add(route["gateway"])
 
-        if gateways:
-            return target in gateways
-
-        return EvidenceMapper._looks_like_private_ipv4(target)
-
-    @staticmethod
-    def _looks_like_private_ipv4(target: str) -> bool:
-        try:
-            address = ipaddress.ip_address(target)
-        except ValueError:
-            return False
-
-        return (
-            isinstance(address, ipaddress.IPv4Address)
-            and address.is_private
-        )
+        return target in gateways
 
     def _evaluate_dns(
         self,
@@ -156,6 +167,7 @@ class EvidenceMapper:
         self,
         hypothesis: Hypothesis,
         result: dict[str, Any],
+        all_evidence: list[dict[str, Any]],
     ) -> None:
         if result.get("tool") != "interfaces":
             return
@@ -175,17 +187,41 @@ class EvidenceMapper:
         if not isinstance(interfaces, list) or not interfaces:
             return
 
-        # The interface tool may normalize Linux "operstate" to "state".
-        # A working, addressed non-loopback interface contradicts a
-        # general interface-failure hypothesis.
-        usable_interface_found = False
+        # Prefer the interface used by the configured default route.
+        default_devices: set[str] = set()
+
+        for item in all_evidence:
+            if item.get("tool") != "routes":
+                continue
+
+            route_data = item.get("data", {})
+            if not isinstance(route_data, dict):
+                continue
+
+            routes = route_data.get("routes", [])
+            if not isinstance(routes, list):
+                continue
+
+            for route in routes:
+                if (
+                    isinstance(route, dict)
+                    and route.get("dst") == "default"
+                    and isinstance(route.get("dev"), str)
+                ):
+                    default_devices.add(route["dev"])
+
+        relevant_interfaces = []
 
         for interface in interfaces:
             if not isinstance(interface, dict):
                 continue
 
             name = str(interface.get("name", "")).lower()
+
             if name == "lo" or name.startswith("lo:"):
+                continue
+
+            if default_devices and name not in default_devices:
                 continue
 
             state = str(
@@ -193,16 +229,36 @@ class EvidenceMapper:
             ).upper()
 
             addresses = interface.get("addresses", [])
-            has_address = self._has_non_loopback_address(addresses)
 
-            if state == "UP" and has_address:
-                usable_interface_found = True
-                break
+            relevant_interfaces.append(
+                {
+                    "state": state,
+                    "has_address": self._has_non_loopback_address(addresses),
+                }
+            )
+
+        if not relevant_interfaces:
+            return
+
+        # An active, addressed interface contradicts general interface failure.
+        usable_interface_found = any(
+            item["state"] == "UP" and item["has_address"]
+            for item in relevant_interfaces
+        )
 
         if usable_interface_found:
             hypothesis.contradicting_evidence.append(result)
-        # Missing, incomplete, or inconclusive interface data is not
-        # evidence that the interface is broken.
+            return
+
+        # Only treat the interface as failed when all relevant interfaces
+        # are explicitly reported DOWN. UNKNOWN or missing state is inconclusive.
+        all_interfaces_down = all(
+            item["state"] == "DOWN"
+            for item in relevant_interfaces
+        )
+
+        if all_interfaces_down:
+            hypothesis.supporting_evidence.append(result)
 
     @staticmethod
     def _has_non_loopback_address(addresses: Any) -> bool:
@@ -276,4 +332,3 @@ class EvidenceMapper:
             isinstance(route, dict) and route.get("dst") == "default"
             for route in routes
         )
-

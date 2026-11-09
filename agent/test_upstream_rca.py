@@ -8,6 +8,19 @@ def test_gateway_reachable_but_external_ping_fails():
 
     evidence = [
         {
+            "tool": "routes",
+            "success": True,
+            "data": {
+                "routes": [
+                    {
+                        "dst": "default",
+                        "gateway": "192.168.13.2",
+                        "dev": "eth0",
+                    }
+                ]
+            },
+        },
+        {
             "tool": "ping",
             "success": True,
             "target": "192.168.13.2",
@@ -16,6 +29,11 @@ def test_gateway_reachable_but_external_ping_fails():
             "tool": "ping",
             "success": False,
             "target": "8.8.8.8",
+            "data": {
+                "packets_sent": 4,
+                "packets_received": 0,
+                "packet_loss": 100.0,
+            },
         },
     ]
 
@@ -36,6 +54,19 @@ def test_external_ping_succeeds():
     hypotheses = HypothesisGenerator().generate(incident)
 
     evidence = [
+        {
+            "tool": "routes",
+            "success": True,
+            "data": {
+                "routes": [
+                    {
+                        "dst": "default",
+                        "gateway": "192.168.13.2",
+                        "dev": "eth0",
+                    }
+                ]
+            },
+        },
         {
             "tool": "ping",
             "success": True,
