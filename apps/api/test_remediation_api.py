@@ -471,3 +471,32 @@ async def test_cache_flush_success_consumes_approval_once(client):
 
         # The handler must not run a second time.
         mocked_execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_remediation_rejects_missing_api_key(client):
+    response = await client.get(
+        "/remediation/proposals/"
+        "00000000-0000-4000-8000-000000000000",
+        headers={"X-API-Key": ""},
+    )
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_remediation_rejects_invalid_api_key(client):
+    response = await client.get(
+        "/remediation/proposals/"
+        "00000000-0000-4000-8000-000000000000",
+        headers={"X-API-Key": "wrong-secret"},
+    )
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_remediation_accepts_valid_api_key(client):
+    response = await client.get(
+        "/remediation/proposals/"
+        "00000000-0000-4000-8000-000000000000"
+    )
+    assert response.status_code == 404

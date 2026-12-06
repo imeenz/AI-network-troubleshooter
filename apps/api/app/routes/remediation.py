@@ -11,9 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.models import RemediationRequest
 from agent.remediation.executor import DatabaseRemediationExecutor
+from app.security import require_remediation_api_key
 
-router = APIRouter(prefix="/remediation", tags=["Remediation"])
-
+router = APIRouter(
+    prefix="/remediation",
+    tags=["Remediation"],
+    dependencies=[Depends(require_remediation_api_key)],
+)
 ALLOWED_ACTIONS = {"dns_lookup", "flush_dns_cache"}
 
 VALID_HOSTNAME_LABEL = re.compile(
