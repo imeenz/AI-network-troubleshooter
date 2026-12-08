@@ -19,7 +19,6 @@ The project combines a React dashboard, a FastAPI service, a tool-driven investi
 - [API Reference](#api-reference)
 - [Testing and Evaluation](#testing-and-evaluation)
 - [Security](#security)
-- [Limitations](#limitations)
 
 ## Overview
 
@@ -421,17 +420,3 @@ Record test totals and benchmark scores from the actual run when publishing resu
 - Remediation actions are allowlisted and require an explicit approval state before execution.
 - Do not expose `.env`, API keys, database passwords, or test credentials.
 - Run the service with least privilege and restrict access to diagnostic endpoints; some network utilities may reveal internal network information.
-
-## Limitations
-
-- Diagnostic results depend on the host operating system, installed command-line utilities, network permissions, DNS configuration, and firewall behavior.
-- ICMP, traceroute probes, port scans, and HTTP checks may be blocked or filtered by remote networks.
-- The agent can only reason from the evidence returned by its registered tools. Missing or contradictory evidence can limit the confidence of a diagnosis.
-- The LLM-based investigation requires a valid OpenAI API key and may incur API usage costs.
-- The maximum iteration count bounds the number of agent investigation cycles; it does not guarantee that every issue can be isolated.
-- The remediation workflow currently supports only its explicitly allowlisted DNS actions. It is not a general-purpose system repair or command execution facility.
-- The included Docker Compose configuration is intended for local development, not production deployment.
-
----
-
-**Note:** This project is intended as a network troubleshooting and learning platform. Review diagnostic targets and remediation proposals before running them in environments you do not own or administer.
