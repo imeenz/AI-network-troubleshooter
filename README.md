@@ -163,21 +163,6 @@ The current registry exposes the following tools:
 | `port_check` | Checks specified TCP ports using Nmap |
 | `http_check` | Checks HTTP/HTTPS availability and response information using curl |
 
-## Screenshots
-
-### Dashboard and diagnostics
-
-![Diagnostic dashboard](docs/screenshots/diagnostic.png)
-
-### Network interfaces and routes
-
-![Network interfaces](docs/screenshots/interfaces.png)
-
-![Routing table](docs/screenshots/routes.png)
-
-### Port check
-
-![Port check](docs/screenshots/port_check.png)
 
 ## Requirements
 
