@@ -38,8 +38,13 @@ class EvidenceMapper:
             self._evaluate_dns(hypothesis, result)
         elif "interface" in name:
             self._evaluate_interface(hypothesis, result, all_evidence)
+        elif "traceroute response filtering" in name:
+            self._evaluate_traceroute_filtering(
+                hypothesis, result, all_evidence
+            )
         elif "routing" in name or "route" in name:
             self._evaluate_routes(hypothesis, result)
+            self._evaluate_traceroute(hypothesis, result)
         elif "service" in name or "port" in name:
             if tool == "port_check":
                 if result.get("success") is False:
@@ -287,6 +292,98 @@ class EvidenceMapper:
                 return True
 
         return False
+    def _evaluate_traceroute(
+        self,
+        hypothesis: Hypothesis,
+        result: dict[str, Any],
+    ) -> None:
+        """Use only destination-reaching traceroute evidence.
+
+        Intermediate hop timeouts are inconclusive because routers
+        may forward traffic without replying to traceroute probes.
+        """
+        if result.get("tool") != "traceroute":
+            return
+
+        if result.get("success") is not True:
+            return
+
+        target = result.get("target")
+        data = result.get("data", {})
+
+        if not isinstance(target, str) or not isinstance(data, dict):
+            return
+
+        hops = data.get("hops")
+
+        if not isinstance(hops, list):
+            return
+
+        destination_reached = any(
+            isinstance(hop, dict)
+            and hop.get("responded") is True
+            and hop.get("address") == target
+            for hop in hops
+        )
+
+        if destination_reached:
+            hypothesis.contradicting_evidence.append(result)
+    def _evaluate_traceroute_filtering(
+        self,
+        hypothesis: Hypothesis,
+        result: dict[str, Any],
+        all_evidence: list[dict[str, Any]],
+    ) -> None:
+        """Identify traceroute-specific response filtering patterns."""
+
+        if result.get("tool") != "traceroute":
+            return
+
+        if result.get("success") is not True:
+            return
+
+        target = result.get("target")
+        data = result.get("data", {})
+
+        if not isinstance(target, str) or not isinstance(data, dict):
+            return
+
+        hops = data.get("hops")
+
+        if not isinstance(hops, list):
+            return
+
+        responding_hops = [
+            hop for hop in hops
+            if isinstance(hop, dict) and hop.get("responded") is True
+        ]
+
+        destination_reached = any(
+            hop.get("address") == target
+            for hop in responding_hops
+        )
+
+        if destination_reached:
+            hypothesis.contradicting_evidence.append(result)
+            return
+
+        later_timeout = any(
+            isinstance(hop, dict) and hop.get("responded") is False
+            for hop in hops
+        )
+
+        if not responding_hops or not later_timeout:
+            return
+
+        successful_ping = any(
+            item.get("tool") == "ping"
+            and item.get("success") is True
+            and item.get("target") == target
+            for item in all_evidence
+        )
+
+        if successful_ping:
+            hypothesis.supporting_evidence.append(result)
 
     def _evaluate_routes(
         self,

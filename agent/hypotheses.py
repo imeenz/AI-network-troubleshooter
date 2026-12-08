@@ -1,3 +1,4 @@
+
 from agent.rca import Hypothesis
 
 
@@ -11,56 +12,46 @@ class HypothesisGenerator:
         if any(
             word in text
             for word in [
-                "internet",
-                "connection",
-                "offline",
-                "network",
-                "gateway",
-                "default route",
-                "routing",
-                "route",
-                "interface",
-                "adapter",
+                "internet", "connection", "offline", "network",
+                "gateway", "default route", "routing", "route",
+                "interface", "adapter",
             ]
         ):
-            hypotheses.extend(
-                [
-                    Hypothesis(
-                        name="Interface failure",
-                        description=(
-                            "The network interface may be down "
-                            "or incorrectly configured."
-                        ),
+            hypotheses.extend([
+                Hypothesis(
+                    name="Interface failure",
+                    description="The network interface may be down or incorrectly configured.",
+                ),
+                Hypothesis(
+                    name="Gateway failure",
+                    description="The configured default gateway may be unreachable.",
+                ),
+                Hypothesis(
+                    name="Upstream connectivity failure",
+                    description="Connectivity beyond the local gateway may be unavailable.",
+                ),
+                Hypothesis(
+                    name="DNS failure",
+                    description="DNS resolution may be unavailable or incorrectly configured.",
+                ),
+                Hypothesis(
+                    name="Routing failure",
+                    description="The routing configuration may prevent network connectivity.",
+                ),
+            ])
+
+        if any(
+            word in text
+            for word in ["traceroute", "trace route", "ttl"]
+        ):
+            hypotheses.append(
+                Hypothesis(
+                    name="Traceroute response filtering",
+                    description=(
+                        "Intermediate network devices or firewalls may be "
+                        "filtering or suppressing traceroute probe responses."
                     ),
-                    Hypothesis(
-                        name="Gateway failure",
-                        description=(
-                            "The configured default gateway "
-                            "may be unreachable."
-                        ),
-                    ),
-                    Hypothesis(
-                        name="Upstream connectivity failure",
-                        description=(
-                            "Connectivity beyond the local gateway "
-                            "may be unavailable."
-                        ),
-                    ),
-                    Hypothesis(
-                        name="DNS failure",
-                        description=(
-                            "DNS resolution may be unavailable "
-                            "or incorrectly configured."
-                        ),
-                    ),
-                    Hypothesis(
-                        name="Routing failure",
-                        description=(
-                            "The routing configuration may prevent "
-                            "network connectivity."
-                        ),
-                    ),
-                ]
+                )
             )
 
         if any(
@@ -70,10 +61,7 @@ class HypothesisGenerator:
             hypotheses.append(
                 Hypothesis(
                     name="DNS failure",
-                    description=(
-                        "DNS resolution may be unavailable "
-                        "or incorrectly configured."
-                    ),
+                    description="DNS resolution may be unavailable or incorrectly configured.",
                 )
             )
 
@@ -84,10 +72,7 @@ class HypothesisGenerator:
             hypotheses.append(
                 Hypothesis(
                     name="Service or port failure",
-                    description=(
-                        "The target service may be unavailable "
-                        "or its port may be inaccessible."
-                    ),
+                    description="The target service may be unavailable or its port may be inaccessible.",
                 )
             )
 
@@ -95,10 +80,7 @@ class HypothesisGenerator:
             hypotheses.append(
                 Hypothesis(
                     name="Unknown network failure",
-                    description=(
-                        "The available information is insufficient "
-                        "to determine the root cause."
-                    ),
+                    description="The available information is insufficient to determine the root cause.",
                 )
             )
 

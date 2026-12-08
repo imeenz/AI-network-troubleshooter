@@ -1,10 +1,14 @@
+
+import logging
+
 from agent.diagnosis_builder import DiagnosisBuilder
 from agent.executor import AgentExecutor
-from agent.llm_planner import LLMPlanner
 from agent.planner import Planner
 from agent.rca_service import RCAService
 from agent.state import InvestigationState
 from agent.validator import DecisionValidator
+
+logger = logging.getLogger(__name__)
 
 
 class AgentLoop:
@@ -100,8 +104,53 @@ class AgentLoop:
             state.add_evidence(result)
             state.next_iteration()
 
+        # If the action limit was reached, give the LLM one
+        # final opportunity to diagnose the collected evidence.
         if state.status == "investigating":
             state.status = "max_iterations_reached"
+
+        if (
+            state.status == "max_iterations_reached"
+            and self.llm_planner is not None
+        ):
+            finalizer = getattr(
+                self.llm_planner,
+                "diagnose",
+                None,
+            )
+
+            if callable(finalizer):
+                try:
+                    final_decision = await finalizer(
+                        incident=state.incident,
+                        evidence=state.evidence,
+                        actions=state.actions,
+                    )
+
+                    final_decision = self.validator.validate(
+                        decision=final_decision,
+                        evidence=state.evidence,
+                        incident=state.incident,
+                        actions=state.actions,
+                    )
+
+                    if final_decision.action_type != "diagnosis":
+                        raise ValueError(
+                            "Final assessment must be a diagnosis."
+                        )
+
+                    state.final_diagnosis = (
+                        final_decision.diagnosis
+                    )
+                    state.recommendations = (
+                        final_decision.recommendations or []
+                    )
+                    state.status = "completed"
+
+                except Exception:
+                    logger.exception(
+                        "Final AI diagnosis failed."
+                    )
 
         self._run_rca(state)
 
@@ -145,6 +194,7 @@ class AgentLoop:
             (report.recommendations or [])
             + (state.recommendations or [])
         )
+
         report.recommendations = list(
             dict.fromkeys(
                 item.strip()

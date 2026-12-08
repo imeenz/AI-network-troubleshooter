@@ -141,6 +141,13 @@ class DecisionValidator:
             )
         )
 
+        targets.update(
+            re.findall(
+                r"\b(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}\b",
+                incident,
+            )
+        )
+
         for item in evidence:
             target = item.get("target")
 
@@ -156,6 +163,12 @@ class DecisionValidator:
                     targets.update(
                         re.findall(
                             r"\b(?:\d{1,3}\.){3}\d{1,3}\b",
+                            raw_output,
+                        )
+                    )
+                    targets.update(
+                        re.findall(
+                            r"\b(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}\b",
                             raw_output,
                         )
                     )
