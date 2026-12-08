@@ -169,29 +169,15 @@ The current registry exposes the following tools:
 
 ![Diagnostic dashboard](docs/screenshots/diagnostic.png)
 
-### Ping
-
-![Ping diagnostic](docs/screenshots/ping_diagnostic.png)
-
-### DNS lookup
-
-![DNS diagnostic](docs/screenshots/dns_diagnostic.png)
-
-### Traceroute
-
-![Traceroute diagnostic](docs/screenshots/traceroute_diagnostic.png)
-
 ### Network interfaces and routes
 
 ![Network interfaces](docs/screenshots/interfaces.png)
 
 ![Routing table](docs/screenshots/routes.png)
 
-### Port and HTTP checks
+### Port check
 
 ![Port check](docs/screenshots/port_check.png)
-
-![HTTP check](docs/screenshots/http_check.png)
 
 ## Requirements
 
